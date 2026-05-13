@@ -1,0 +1,6 @@
+<resources>
+    <color name="radar_bg">#FF000000</color>
+    <color name="radar_green">#FF7FFFB2</color>
+    <color name="radar_grid">#3300FF6E</color>
+    <color name="radar_red">#FFD64545</color>
+</resources>
