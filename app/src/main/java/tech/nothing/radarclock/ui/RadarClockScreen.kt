@@ -6,16 +6,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,33 +21,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import tech.nothing.radarclock.ui.theme.RadarGreen
-import tech.nothing.radarclock.ui.theme.RadarGreenDim
-import tech.nothing.radarclock.ui.theme.RadarGrid
-import tech.nothing.radarclock.ui.theme.RadarRed
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.time.LocalTime
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val FrameBg = Color(0xFF101010)
+private val RadarGreen = Color(0xFF22C55E)
+private val RadarGridStrong = Color(0xFF22C55E)
+private val RadarGridFaint = Color(0x4022C55E)
+private val BlipText = Color(0xFF0A0A0A)
+
 @Composable
 fun RadarClockScreen() {
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = LocalDateTime.now()
+            now = LocalTime.now()
             delay(1000)
         }
     }
@@ -65,181 +61,136 @@ fun RadarClockScreen() {
         label = "sweep-angle",
     )
 
-    val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm:ss") }
-    val dateFmt = remember { DateTimeFormatter.ofPattern("EEE dd MMM yyyy") }
-    val zuluFmt = remember { DateTimeFormatter.ofPattern("DDD'Z' HHmm") }
-
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
+            .background(Color.Black)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Header(zulu = now.format(zuluFmt))
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(28.dp))
+                .background(FrameBg),
             contentAlignment = Alignment.Center,
         ) {
-            RadarDisplay(sweepAngle = sweep)
-            ReadoutOverlay(time = now.format(timeFmt), date = now.format(dateFmt))
-        }
-
-        Footer(seconds = now.second)
-    }
-}
-
-@Composable
-private fun Header(zulu: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "RADAR CLOCK",
-            color = RadarGreen,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            letterSpacing = 6.sp,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "// TACTICAL TIMES · $zulu",
-            color = RadarGreenDim,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            letterSpacing = 2.sp,
-        )
-    }
-}
-
-@Composable
-private fun Footer(seconds: Int) {
-    val ticks = remember(seconds) {
-        buildString {
-            for (i in 0 until 60) append(if (i <= seconds) "▮" else "▯")
+            RadarFace(
+                hour = now.hour % 12,
+                minute = now.minute,
+                sweepAngle = sweep,
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .aspectRatio(1f),
+            )
         }
     }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = ticks,
-            color = RadarGreen,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 6.sp,
-            letterSpacing = 0.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "SECONDS · ${seconds.toString().padStart(2, '0')} / 60",
-            color = RadarGreenDim,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            letterSpacing = 3.sp,
-        )
-    }
 }
 
 @Composable
-private fun RadarDisplay(sweepAngle: Float) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
+private fun RadarFace(
+    hour: Int,
+    minute: Int,
+    sweepAngle: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val radius = (size.minDimension / 2f) - 8.dp.toPx()
         val center = Offset(cx, cy)
+        val radius = size.minDimension / 2f
 
-        for (i in 1..4) {
-            drawCircle(
-                color = RadarGrid,
-                radius = radius * (i / 4f),
-                center = center,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
+        drawRangeRings(center, radius)
+        drawCrosshair(center, radius)
+        drawSweep(center, radius, sweepAngle)
 
-        drawCircle(
-            color = RadarGreen,
-            radius = radius,
+        val minuteAngle = (minute / 60f) * 360f - 90f
+        val hourAngle = ((hour + minute / 60f) / 12f) * 360f - 90f
+
+        drawBlip(
             center = center,
-            style = Stroke(width = 2.dp.toPx()),
+            radius = radius,
+            angleDeg = minuteAngle,
+            distanceFrac = 0.68f,
+            label = minute.toString().padStart(2, '0'),
         )
-
-        val tickDash = PathEffect.dashPathEffect(floatArrayOf(2f, 6f), 0f)
-        drawLine(
-            color = RadarGrid,
-            start = Offset(cx - radius, cy),
-            end = Offset(cx + radius, cy),
-            strokeWidth = 1.dp.toPx(),
-            pathEffect = tickDash,
+        drawBlip(
+            center = center,
+            radius = radius,
+            angleDeg = hourAngle,
+            distanceFrac = 0.38f,
+            label = if (hour == 0) "12" else hour.toString(),
         )
-        drawLine(
-            color = RadarGrid,
-            start = Offset(cx, cy - radius),
-            end = Offset(cx, cy + radius),
-            strokeWidth = 1.dp.toPx(),
-            pathEffect = tickDash,
-        )
-
-        for (i in 0 until 12) {
-            val a = Math.toRadians((i * 30.0) - 90.0)
-            val inner = radius - 12.dp.toPx()
-            val outer = radius
-            drawLine(
-                color = RadarGreen,
-                start = Offset(cx + (cos(a) * inner).toFloat(), cy + (sin(a) * inner).toFloat()),
-                end = Offset(cx + (cos(a) * outer).toFloat(), cy + (sin(a) * outer).toFloat()),
-                strokeWidth = 2.dp.toPx(),
-            )
-        }
-
-        rotate(degrees = sweepAngle - 90f, pivot = center) {
-            val brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, RadarGreen.copy(alpha = 0.55f)),
-                startX = cx,
-                endX = cx + radius,
-            )
-            drawArc(
-                brush = brush,
-                startAngle = -30f,
-                sweepAngle = 30f,
-                useCenter = true,
-                topLeft = Offset(cx - radius, cy - radius),
-                size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
-            )
-            drawLine(
-                color = RadarGreen,
-                start = center,
-                end = Offset(cx + radius, cy),
-                strokeWidth = 2.dp.toPx(),
-            )
-        }
-
-        drawCircle(color = RadarRed, radius = 4.dp.toPx(), center = center)
     }
 }
 
-@Composable
-private fun ReadoutOverlay(time: String, date: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = time,
+private fun DrawScope.drawRangeRings(center: Offset, radius: Float) {
+    val strokePx = 1.dp.toPx()
+    for (i in 1..4) {
+        drawCircle(
+            color = if (i == 4) RadarGridStrong else RadarGridFaint,
+            radius = radius * (i / 4f),
+            center = center,
+            style = Stroke(width = strokePx),
+        )
+    }
+}
+
+private fun DrawScope.drawCrosshair(center: Offset, radius: Float) {
+    val strokePx = 1.dp.toPx()
+    drawLine(
+        color = RadarGridFaint,
+        start = Offset(center.x - radius, center.y),
+        end = Offset(center.x + radius, center.y),
+        strokeWidth = strokePx,
+    )
+    drawLine(
+        color = RadarGridFaint,
+        start = Offset(center.x, center.y - radius),
+        end = Offset(center.x, center.y + radius),
+        strokeWidth = strokePx,
+    )
+}
+
+private fun DrawScope.drawSweep(center: Offset, radius: Float, angleDeg: Float) {
+    rotate(degrees = angleDeg - 90f, pivot = center) {
+        drawLine(
             color = RadarGreen,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 52.sp,
-            letterSpacing = 4.sp,
+            start = center,
+            end = Offset(center.x, center.y - radius),
+            strokeWidth = 2.dp.toPx(),
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = date.uppercase(),
-            color = RadarGreenDim,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            letterSpacing = 4.sp,
-        )
+    }
+}
+
+private fun DrawScope.drawBlip(
+    center: Offset,
+    radius: Float,
+    angleDeg: Float,
+    distanceFrac: Float,
+    label: String,
+) {
+    val rad = Math.toRadians(angleDeg.toDouble())
+    val cx = center.x + (cos(rad) * radius * distanceFrac).toFloat()
+    val cy = center.y + (sin(rad) * radius * distanceFrac).toFloat()
+    val blipRadius = radius * 0.13f
+
+    drawCircle(color = RadarGreen, radius = blipRadius, center = Offset(cx, cy))
+
+    drawContext.canvas.nativeCanvas.apply {
+        val paint = android.graphics.Paint().apply {
+            color = BlipText.toArgb()
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = blipRadius * 1.15f
+            isAntiAlias = true
+            typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD,
+            )
+        }
+        val metrics = paint.fontMetrics
+        val baseline = cy - (metrics.ascent + metrics.descent) / 2f
+        drawText(label, cx, baseline, paint)
     }
 }
