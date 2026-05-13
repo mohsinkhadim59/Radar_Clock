@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.time.LocalTime
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -41,13 +43,18 @@ private val RadarGridStrong = Color(0xFF22C55E)
 private val RadarGridFaint = Color(0x4022C55E)
 private val BlipText = Color(0xFF0A0A0A)
 
+private const val SweepDurationMs = 4000
+
 @Composable
 fun RadarClockScreen() {
-    var now by remember { mutableStateOf(LocalTime.now()) }
+    var clockHm by remember { mutableStateOf(LocalTime.now().withSecond(0).withNano(0)) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = LocalTime.now()
-            delay(1000)
+            val now = LocalTime.now()
+            val msToNextMinute = ((60 - now.second) * 1000L - now.nano / 1_000_000L)
+                .coerceAtLeast(250L)
+            delay(msToNextMinute)
+            clockHm = LocalTime.now().withSecond(0).withNano(0)
         }
     }
 
@@ -56,7 +63,7 @@ fun RadarClockScreen() {
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4000, easing = LinearEasing)
+            animation = tween(durationMillis = SweepDurationMs, easing = LinearEasing)
         ),
         label = "sweep-angle",
     )
@@ -77,8 +84,8 @@ fun RadarClockScreen() {
             contentAlignment = Alignment.Center,
         ) {
             RadarFace(
-                hour = now.hour % 12,
-                minute = now.minute,
+                hour = clockHm.hour % 12,
+                minute = clockHm.minute,
                 sweepAngle = sweep,
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
@@ -103,7 +110,7 @@ private fun RadarFace(
 
         drawRangeRings(center, radius)
         drawCrosshair(center, radius)
-        drawSweep(center, radius, sweepAngle)
+        drawSweepTrail(center, radius, sweepAngle)
 
         val minuteAngle = (minute / 60f) * 360f - 90f
         val hourAngle = ((hour + minute / 60f) / 12f) * 360f - 90f
@@ -112,6 +119,7 @@ private fun RadarFace(
             center = center,
             radius = radius,
             angleDeg = minuteAngle,
+            sweepDeg = sweepAngle - 180f,
             distanceFrac = 0.68f,
             label = minute.toString().padStart(2, '0'),
         )
@@ -119,6 +127,7 @@ private fun RadarFace(
             center = center,
             radius = radius,
             angleDeg = hourAngle,
+            sweepDeg = sweepAngle - 180f,
             distanceFrac = 0.38f,
             label = if (hour == 0) "12" else hour.toString(),
         )
@@ -153,7 +162,33 @@ private fun DrawScope.drawCrosshair(center: Offset, radius: Float) {
     )
 }
 
-private fun DrawScope.drawSweep(center: Offset, radius: Float, angleDeg: Float) {
+private fun DrawScope.drawSweepTrail(center: Offset, radius: Float, angleDeg: Float) {
+    val armAngle = angleDeg - 180f
+    val trailDegrees = 60f
+    val sliceCount = 18
+    for (i in 0 until sliceCount) {
+        val a0 = armAngle - trailDegrees * (i + 1) / sliceCount
+        val a1 = armAngle - trailDegrees * i / sliceCount
+        val alpha = (1f - i / sliceCount.toFloat()) * 0.35f
+        val rad0 = Math.toRadians(a0.toDouble())
+        val rad1 = Math.toRadians(a1.toDouble())
+        val p1 = Offset(
+            center.x + (cos(rad0) * radius).toFloat(),
+            center.y + (sin(rad0) * radius).toFloat(),
+        )
+        val p2 = Offset(
+            center.x + (cos(rad1) * radius).toFloat(),
+            center.y + (sin(rad1) * radius).toFloat(),
+        )
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(center.x, center.y)
+            lineTo(p1.x, p1.y)
+            lineTo(p2.x, p2.y)
+            close()
+        }
+        drawPath(path, color = RadarGreen.copy(alpha = alpha))
+    }
+
     rotate(degrees = angleDeg - 90f, pivot = center) {
         drawLine(
             color = RadarGreen,
@@ -168,6 +203,7 @@ private fun DrawScope.drawBlip(
     center: Offset,
     radius: Float,
     angleDeg: Float,
+    sweepDeg: Float,
     distanceFrac: Float,
     label: String,
 ) {
@@ -176,7 +212,30 @@ private fun DrawScope.drawBlip(
     val cy = center.y + (sin(rad) * radius * distanceFrac).toFloat()
     val blipRadius = radius * 0.13f
 
-    drawCircle(color = RadarGreen, radius = blipRadius, center = Offset(cx, cy))
+    val delta = angularDelta(sweepDeg, angleDeg)
+    val glow = (1f - (delta / 45f)).coerceIn(0f, 1f)
+    if (glow > 0f) {
+        val haloRadius = blipRadius * (1.6f + glow * 1.4f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    RadarGreen.copy(alpha = 0.55f * glow),
+                    RadarGreen.copy(alpha = 0f),
+                ),
+                center = Offset(cx, cy),
+                radius = haloRadius,
+            ),
+            radius = haloRadius,
+            center = Offset(cx, cy),
+        )
+    }
+
+    val blipAlpha = 0.85f + 0.15f * glow
+    drawCircle(
+        color = RadarGreen.copy(alpha = blipAlpha),
+        radius = blipRadius,
+        center = Offset(cx, cy),
+    )
 
     drawContext.canvas.nativeCanvas.apply {
         val paint = android.graphics.Paint().apply {
@@ -193,4 +252,10 @@ private fun DrawScope.drawBlip(
         val baseline = cy - (metrics.ascent + metrics.descent) / 2f
         drawText(label, cx, baseline, paint)
     }
+}
+
+private fun angularDelta(a: Float, b: Float): Float {
+    var d = abs((a - b) % 360f)
+    if (d > 180f) d = 360f - d
+    return d
 }

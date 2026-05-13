@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Radar Clock</string>
     <string name="tagline">Tactical times</string>
+    <string name="widget_radar_description">Radar Clock</string>
 </resources>
