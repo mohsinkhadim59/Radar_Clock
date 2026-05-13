@@ -50,8 +50,15 @@ class RadarWidgetProvider : AppWidgetProvider() {
 
     private fun updateWidget(context: Context, mgr: AppWidgetManager, id: Int) {
         val views = RemoteViews(context.packageName, R.layout.widget_radar)
-        val bitmap = RadarWidgetRenderer.renderBlips(BITMAP_SIZE)
-        views.setImageViewBitmap(R.id.radar_image, bitmap)
+
+        for ((i, frameId) in FRAME_IDS.withIndex()) {
+            val fraction = i / FRAME_IDS.size.toFloat()
+            val bitmap = RadarWidgetRenderer.renderBlips(
+                BITMAP_SIZE,
+                sweepFraction = fraction,
+            )
+            views.setImageViewBitmap(frameId, bitmap)
+        }
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -91,6 +98,12 @@ class RadarWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val ACTION_TICK = "tech.nothing.radarclock.action.WIDGET_TICK"
-        private const val BITMAP_SIZE = 512
+        private const val BITMAP_SIZE = 256
+
+        private val FRAME_IDS = intArrayOf(
+            R.id.frame_00, R.id.frame_01, R.id.frame_02, R.id.frame_03,
+            R.id.frame_04, R.id.frame_05, R.id.frame_06, R.id.frame_07,
+            R.id.frame_08, R.id.frame_09, R.id.frame_10, R.id.frame_11,
+        )
     }
 }

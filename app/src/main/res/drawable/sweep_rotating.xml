@@ -1,17 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:drawable="@drawable/sweep_arm">
-
-    <target android:name="rotation">
-        <aapt:attr name="android:animation">
-            <objectAnimator
-                android:propertyName="rotation"
-                android:valueFrom="0"
-                android:valueTo="360"
-                android:duration="4000"
-                android:interpolator="@android:interpolator/linear"
-                android:repeatCount="infinite" />
-        </aapt:attr>
-    </target>
-</animated-vector>
+<rotate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/sweep_arm"
+    android:fromDegrees="0"
+    android:toDegrees="360"
+    android:pivotX="50%"
+    android:pivotY="50%" />
