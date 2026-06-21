@@ -21,7 +21,7 @@ Inspired by the community app at
 ```
 
 The debug APK lands in `app/build/outputs/apk/debug/`.
-
+This app needs to be updated and the new screens should be added like the ones that are newly designed.
 ## Run
 
 Open in Android Studio (Iguana or newer) and deploy to a device or emulator.
